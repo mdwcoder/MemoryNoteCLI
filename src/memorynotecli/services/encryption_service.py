@@ -104,37 +104,57 @@ def encrypt_content(content: str, recipient: str) -> bytes:
     return out # This is armored text (bytes)
 
 def decrypt_content(encrypted_data: bytes, identity_file: Optional[str] = None) -> str:
-    """Decrypts content. If identity_file provided, uses -i."""
+    """
+    Decrypts content. 
+    Mechanism:
+    1. If identity_file is provided, use it.
+    2. If not, try internal key if exists.
+    3. If not, try default SSH key (id_ed25519).
+    4. If that fails, try running age with NO -i (it might use ~/.config/age/keys.txt).
+    5. As a last resort, loop through common SSH keys in ~/.ssh.
+    """
     age_bin = get_age_binary()
     if not age_bin:
          raise RuntimeError("age binary not found")
          
-    args = [age_bin, "-d"]
+    # Define attempts strategy
+    # Each attempt is a list of args to add to [age, -d]
+    attempts = []
+    
     if identity_file and os.path.exists(identity_file):
-        args.extend(["-i", identity_file])
-    else:
-        # If no identity file explicit, age tries to use default keys or ssh keys?
-        # Age defaults to ~/.config/age/keys.txt if no identity.
-        # For SSH keys, user might need to pass them.
-        # We should try to find reasonable defaults: 
-        # ~/.ssh/id_ed25519 and the internal key ~/.memorynote/memorynote.key
+        attempts.append(["-i", identity_file])
+    
+    # Internal key
+    internal_key = Path.home() / ".memorynote" / "memorynote.key"
+    if internal_key.exists():
+        attempts.append(["-i", str(internal_key)])
         
-        # Try internal key first
-        internal_key = Path.home() / ".memorynote" / "memorynote.key"
-        if internal_key.exists():
-             args.extend(["-i", str(internal_key)])
+    # Default SSH
+    ssh_key = Path.home() / ".ssh" / "id_ed25519"
+    if ssh_key.exists():
+        attempts.append(["-i", str(ssh_key)])
+        
+    # Default AGE keys (no args)
+    attempts.append([])
+
+    # Other common SSH keys
+    other_ssh = ["id_rsa", "id_ecdsa"]
+    for k in other_ssh:
+        p = Path.home() / ".ssh" / k
+        if p.exists():
+             attempts.append(["-i", str(p)])
              
-        # Also try default ssh keys
-        ssh_key = Path.home() / ".ssh" / "id_ed25519"
-        if ssh_key.exists():
-            args.extend(["-i", str(ssh_key)])
+    # Try attempts
+    last_error = None
+    for attempt_args in attempts:
+        cmd = [age_bin, "-d"] + attempt_args
+        
+        process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        out, err = process.communicate(input=encrypted_data)
+        
+        if process.returncode == 0:
+            return out.decode("utf-8")
+        else:
+            last_error = err.decode()
             
-    # If data is bytes, decode to string? No, subprocess wants bytes input.
-    
-    process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    out, err = process.communicate(input=encrypted_data)
-    
-    if process.returncode != 0:
-         raise RuntimeError(f"Decryption failed: {err.decode()}")
-         
-    return out.decode("utf-8")
+    raise RuntimeError(f"Decryption failed after trying all keys. Last error: {last_error}")

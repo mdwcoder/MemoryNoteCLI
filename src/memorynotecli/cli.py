@@ -159,15 +159,17 @@ def delete(note_id: int):
         console.print(f"[red]Note {note_id} not found.[/red]")
 
 @app.command()
-def clear(category: str):
+def clear(category: str, force: bool = typer.Option(False, "--force", "-f", help="Skip confirmation")):
     """
     Delete ALL notes in a category.
-    Usage: mmcli clear <category>
+    Usage: mmcli clear <category> [--force]
     """
     cat_norm = normalize_category(category)
-    if not typer.confirm(f"Are you sure you want to delete ALL notes in category '{category}'?"):
-        console.print("[yellow]Aborted.[/yellow]")
-        raise typer.Exit()
+    
+    if not force:
+        if not typer.confirm(f"Are you sure you want to delete ALL notes in category '{category}'?"):
+            console.print("[yellow]Aborted.[/yellow]")
+            raise typer.Exit()
         
     count = clear_category(cat_norm)
     console.print(f"[green]Deleted {count} notes from {category}.[/green]")
@@ -175,7 +177,7 @@ def clear(category: str):
 @app.command()
 def theme(name: str):
     """
-    Set the interface theme.
+    Set the interface theme (Shortcut for config set theme).
     Options: minimal, terminal, cyberpunk, macos
     Usage: mmcli theme <name>
     """
@@ -185,6 +187,54 @@ def theme(name: str):
         
     update_config_key("theme", name)
     console.print(f"[green]Theme set to [bold]{name}[/bold]. Restart CLI to see changes fully.[/green]")
+
+@app.command("config")
+def config_cmd(action: str = typer.Argument(..., help="get or set"), key: Optional[str] = typer.Argument(None), value: Optional[str] = typer.Argument(None)):
+    """
+    Manage configuration.
+    Usage:
+      mmcli config get <key>
+      mmcli config get (lists all)
+      mmcli config set <key> <value>
+    """
+    if action == "get":
+        conf = load_config()
+        if key:
+            val = conf.get(key)
+            if val is None:
+                console.print(f"[red]Key '{key}' not found.[/red]")
+            else:
+                console.print(f"{key} = {val}")
+        else:
+            # List all
+            for k, v in conf.items():
+                console.print(f"{k} = {v}")
+                
+    elif action == "set":
+        if not key or not value:
+            console.print("[red]Usage: mmcli config set <key> <value>[/red]")
+            raise typer.Exit(1)
+            
+        # Validate some keys
+        if key == "theme" and value not in ["minimal", "terminal", "cyberpunk", "macos"]:
+             console.print(f"[red]Invalid theme. Available: minimal, terminal, cyberpunk, macos[/red]")
+             return
+             
+        if key == "max_note_bytes":
+            try:
+                value = int(value)
+            except:
+                console.print("[red]max_note_bytes must be an integer[/red]")
+                return
+                
+        if value == "true": value = True
+        if value == "false": value = False
+        
+        update_config_key(key, value)
+        console.print(f"[green]Set {key} = {value}[/green]")
+        
+    else:
+        console.print(f"[red]Unknown action: {action}[/red]")
 
 @app.command("web-view")
 def web_view(limit: int = typer.Option(2000, "--limit", "-n"), category: Optional[str] = typer.Option(None, "--category", "-c")):

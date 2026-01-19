@@ -53,3 +53,17 @@
 - **Context:** Need to function after clone+install without activation.
 - **Decision Final:** Create a shell script shim that calls the venv python executable directly.
 - **Consequences:** User doesn't need to manually activate venv. PATH updates simpler.
+
+## 7. Configuration Management
+- **Date:** 2026-01-19
+- **Decision:** Expose config via `mmcli config get/set` commands.
+- **Context:** Requirement for configurable theme, max note size, etc., without manual JSON editing.
+- **Decision Final:** Implemented generic `get/set` logic with specific validation for known keys (theme, max_note_bytes).
+- **Consequences:** Easier user management of settings.
+
+## 8. Encryption Roaming & Robustness
+- **Date:** 2026-01-19
+- **Decision:** Try multiple identity strategies for decryption automatically.
+- **Context:** `age` can use default keys or specific keys. If a user moves keys or uses SSH keys, exact path matching might fail.
+- **Decision Final:** `decrypt_content` now attempts: 1. Explicit identity, 2. Internal key, 3. Default SSH key, 4. `age` defaults, 5. Common SSH keys.
+- **Consequences:** More robust decryption when keys are present but location varies slightly. Slightly slower failure case (tries multiple times).

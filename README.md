@@ -55,12 +55,14 @@ mmcli search "spaceship"
 ### Configuration & Themes
 
 ```bash
-# Change theme
+# Change theme (shortcut)
 mmcli theme cyberpunk
-mmcli theme macos
 
-# View config
+# Get/Set config
 mmcli config get
+mmcli config get theme
+mmcli config set max_note_bytes 32000
+mmcli config set theme macos
 ```
 
 ### Web View
@@ -79,8 +81,12 @@ Requires `age` to be installed.
 # Enable encryption (detects ~/.ssh keys or generates new one)
 mmcli encryption enable
 
+# Check status
+mmcli encryption status
+
 # Migrate existing notes
-mmcli encryption migrate
+mmcli encryption migrate --to encrypted
+mmcli encryption migrate --to plaintext
 
 # Disable (for new notes)
 mmcli encryption disable
