@@ -1,0 +1,2 @@
+[console_scripts]
+mmcli = memorynotecli.cli:app

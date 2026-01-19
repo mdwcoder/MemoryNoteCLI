@@ -1,0 +1,11 @@
+pyproject.toml
+src/memorynotecli/config.py
+src/memorynotecli/db.py
+src/memorynotecli/normalize.py
+src/memorynotecli.egg-info/PKG-INFO
+src/memorynotecli.egg-info/SOURCES.txt
+src/memorynotecli.egg-info/dependency_links.txt
+src/memorynotecli.egg-info/entry_points.txt
+src/memorynotecli.egg-info/requires.txt
+src/memorynotecli.egg-info/top_level.txt
+tests/test_normalize.py
