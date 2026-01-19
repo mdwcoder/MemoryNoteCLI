@@ -13,9 +13,11 @@ import pyperclip
 from memorynotecli.normalize import normalize_category
 from memorynotecli.config import load_config, save_config, get_config_key, get_config_dir
 from memorynotecli.db import init_db, get_or_create_category, add_note, get_notes, get_note, delete_note, search_notes, clear_category
+from memorynotecli.ui.render import get_console
+from memorynotecli.config import update_config_key
 
 app = typer.Typer(help="MemoryNoteCLI: Quick notes for terminal users.", add_completion=False)
-console = Console()
+console = get_console()
 
 def format_date(iso_date: str) -> str:
     try:
@@ -38,11 +40,11 @@ def list_notes(category: Optional[str] = typer.Argument(None)):
         console.print("[yellow]No notes found.[/yellow]")
         return
 
-    table = Table(title=f"Notes ({category if category else 'All'})")
-    table.add_column("ID", style="cyan", no_wrap=True)
-    table.add_column("Date", style="dim")
-    table.add_column("Category", style="magenta")
-    table.add_column("Preview", style="white")
+    table = Table(title=f"Notes ({category if category else 'All'})", border_style="table.border", header_style="table.header")
+    table.add_column("ID", style="id", no_wrap=True)
+    table.add_column("Date", style="date")
+    table.add_column("Category", style="category")
+    table.add_column("Preview", style="info")
 
     for n in notes:
         preview = n['content_plain'].replace("\n", " ")[:60] + "..." if n['content_plain'] else "[Encrypted]"
@@ -61,11 +63,11 @@ def last(limit: int = 10):
         console.print("[yellow]No notes found.[/yellow]")
         return
 
-    table = Table(title=f"Last {limit} Notes")
-    table.add_column("ID", style="cyan", no_wrap=True)
-    table.add_column("Date", style="dim")
-    table.add_column("Category", style="magenta")
-    table.add_column("Preview", style="white")
+    table = Table(title=f"Last {limit} Notes", border_style="table.border", header_style="table.header")
+    table.add_column("ID", style="id", no_wrap=True)
+    table.add_column("Date", style="date")
+    table.add_column("Category", style="category")
+    table.add_column("Preview", style="info")
 
     for n in notes:
         preview = n['content_plain'].replace("\n", " ")[:60] + "..." if n['content_plain'] else "[Encrypted]"
@@ -89,7 +91,8 @@ def show(note_id: int):
     panel = Panel(
         content,
         title=f"{note['name_raw']} | {format_date(note['created_at'])} | ID: {note['id']}",
-        expand=False
+        expand=False,
+        border_style="panel.border"
     )
     console.print(panel)
 
@@ -148,6 +151,20 @@ def clear(category: str):
         
     count = clear_category(cat_norm)
     console.print(f"[green]Deleted {count} notes from {category}.[/green]")
+
+@app.command()
+def theme(name: str):
+    """
+    Set the interface theme.
+    Options: minimal, terminal, cyberpunk, macos
+    Usage: mmcli theme <name>
+    """
+    if name not in ["minimal", "terminal", "cyberpunk", "macos"]:
+        console.print(f"[red]Invalid theme: {name}. Available: minimal, terminal, cyberpunk, macos[/red]")
+        raise typer.Exit(1)
+        
+    update_config_key("theme", name)
+    console.print(f"[green]Theme set to [bold]{name}[/bold]. Restart CLI to see changes fully.[/green]")
 
 @app.command()
 def add(category: str, text: str):

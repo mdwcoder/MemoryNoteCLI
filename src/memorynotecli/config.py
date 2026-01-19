@@ -65,3 +65,6 @@ def update_config_key(key: str, value: Any) -> None:
     config = load_config()
     config[key] = value
     save_config(config)
+
+def get_config_key(key: str, default: Any = None) -> Any:
+    return load_config().get(key, default)
