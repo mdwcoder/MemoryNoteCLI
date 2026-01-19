@@ -32,3 +32,24 @@
     - Static HTML with data INJECTED into `<script>` variable.
 - **Final Decision:** Inject data directly into HTML template as a JS variable.
 - **Consequences:** File size grows with notes (limit needed). Zero startup time. Works offline/universally.
+
+## 4. Encryption Integration
+- **Date:** 2026-01-19
+- **Decision:** Use `age` binary via subprocess.
+- **Context:** Requirement for secure encryption using SSH keys or equivalent.
+- **Decision Final:** Wrap `age` command line tool. Support detection of existing SSH keys (prioritizing ed25519) and fallback to generated key.
+- **Consequences:** Dependency on external `age` binary. CLI handles key management.
+
+## 5. UI Themes
+- **Date:** 2026-01-19
+- **Decision:** Use `rich.theme.Theme` for consistent styling.
+- **Context:** Need "beautiful" UI with switchable themes.
+- **Decision Final:** Define themes in `ui/themes.py` mapping logical names (info, warning, etc.) to styles.
+- **Consequences:** Easy to switch themes via config. Consistent look.
+
+## 6. Installation Strategy
+- **Date:** 2026-01-19
+- **Decision:** Shim-based install in `~/.local/bin`.
+- **Context:** Need to function after clone+install without activation.
+- **Decision Final:** Create a shell script shim that calls the venv python executable directly.
+- **Consequences:** User doesn't need to manually activate venv. PATH updates simpler.
