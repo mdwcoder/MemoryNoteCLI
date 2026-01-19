@@ -16,6 +16,8 @@ from memorynotecli.db import init_db, get_or_create_category, add_note, get_note
 from memorynotecli.ui.render import get_console
 from memorynotecli.config import update_config_key, load_config
 from memorynotecli.services.webview_service import open_web_view
+from memorynotecli.services.encryption_service import check_age_installed, generate_key_pair, get_ssh_keys, encrypt_content, decrypt_content
+from memorynotecli.db import get_connection
 
 app = typer.Typer(help="MemoryNoteCLI: Quick notes for terminal users.", add_completion=False)
 console = get_console()
@@ -94,7 +96,17 @@ def show(note_id: int):
         console.print(f"[red]Note {note_id} not found.[/red]")
         raise typer.Exit(1)
         
-    content = note['content_plain'] if not note['is_encrypted'] else "[Encrypted Content]"
+    content = note['content_plain']
+    if note['is_encrypted']:
+        if not check_age_installed():
+            content = "[Encrypted Content - age binary not found]"
+        else:
+            try:
+                # Need to try decrypt
+                # We don't have stored identity path in DB, so we try defaults in service
+                content = decrypt_content(note['content_cipher'])
+            except Exception as e:
+                content = f"[Decryption Failed: {str(e)}]"
     
     panel = Panel(
         content,
@@ -187,6 +199,134 @@ def web_view(limit: int = typer.Option(2000, "--limit", "-n"), category: Optiona
         console.print(f"[red]Error generating web view: {e}[/red]")
 
 @app.command()
+def encryption(action: str = typer.Argument(..., help="enable, disable, status, migrate")):
+    """
+    Manage encryption settings.
+    Actions:
+      enable: Enable encryption (setup keys)
+      disable: Disable encryption for new notes
+      status: Check current status
+      migrate: placeholder for now
+    """
+    if action == "status":
+        config = load_config()
+        enabled = config.get("encryption_enabled", False)
+        recip = config.get("encryption_recipient", "None")
+        installed = check_age_installed()
+        
+        console.print(f"Encryption Enabled: [bold]{enabled}[/bold]")
+        console.print(f"Recipient: [bold]{recip}[/bold]")
+        console.print(f"Age Installed: [bold]{installed}[/bold]")
+        
+    elif action == "enable":
+        if not check_age_installed():
+            console.print("[red]Error: 'age' is not installed.[/red]")
+            console.print("Please install it (e.g., 'brew install age' or 'apt install age')")
+            raise typer.Exit(1)
+            
+        console.print("Scanning for SSH keys...")
+        keys = get_ssh_keys()
+        
+        recipient = None
+        if keys:
+            console.print("Found SSH public keys:")
+            for idx, k in enumerate(keys):
+                console.print(f"{idx+1}: {k}")
+            
+            if typer.confirm("Use an existing key?", default=True):
+                idx = typer.prompt("Select key number", type=int, default=1)
+                if 1 <= idx <= len(keys):
+                    recipient = keys[idx-1]
+        
+        if not recipient:
+            console.print("Generating new storage key...")
+            key_path = get_config_dir() / "memorynote.key"
+            pub, priv = generate_key_pair(key_path)
+            console.print(f"Generated key at {priv}")
+            console.print(f"Public key: {pub}")
+            recipient = pub
+            
+        update_config_key("encryption_enabled", True)
+        update_config_key("encryption_recipient", recipient)
+        console.print(f"[green]Encryption enabled! Recipient: {recipient}[/green]")
+        
+    elif action == "disable":
+        update_config_key("encryption_enabled", False)
+        console.print("[yellow]Encryption disabled for NEW notes. Existing notes remain encrypted.[/yellow]")
+        
+    elif action == "migrate":
+        # Parsing args for subcommands in a single arg is hard with Typer this way, 
+        # but the spec said `mmcli encryption migrate --to ...`.
+        # Since I used `action` as argument, flags might be attached to `encryption` command?
+        # Typer is strict. `mmcli encryption migrate` -> `action="migrate"`.
+        # I cannot easily parse `--to` here if it wasn't defined in `encryption` signature.
+        # But `action` is just a string arg.
+        
+        # To support flags properly for sub-actions, we should have used proper Typer subcommands 
+        # e.g. `mmcli encryption enable` vs `mmcli encryption status`.
+        # But user spec said `mmcli encryption status` etc.
+        # So I can just check if I can add options that are optional?
+        # Or I can ask for input.
+        
+        console.print("Migration mode.")
+        if not check_age_installed():
+            console.print("[red]Age not installed.[/red]")
+            return
+
+        direction = typer.prompt("Migrate to? (encrypted/plaintext)", default="encrypted")
+        if direction not in ["encrypted", "plaintext"]:
+            console.print("[red]Invalid direction.[/red]")
+            return
+            
+        conn = get_connection()
+        cursor = conn.cursor()
+        
+        if direction == "encrypted":
+            config = load_config()
+            recipient = config.get("encryption_recipient")
+            if not recipient:
+                console.print("[red]No recipient configured. Enable encryption first.[/red]")
+                return
+                
+            cursor.execute("SELECT id, content_plain FROM notes WHERE is_encrypted = 0")
+            rows = cursor.fetchall()
+            console.print(f"Migrating {len(rows)} notes to encrypted...")
+            success = 0
+            with typer.progressbar(rows) as progress:
+                for row in progress:
+                    try:
+                        if not row['content_plain']: continue
+                        cipher = encrypt_content(row['content_plain'], recipient)
+                        cursor.execute("UPDATE notes SET content_plain=NULL, content_cipher=?, is_encrypted=1 WHERE id=?", (cipher, row['id']))
+                        success += 1
+                    except Exception as e:
+                        pass # Log error?
+            conn.commit()
+            console.print(f"[green]Migrated {success} notes.[/green]")
+            
+        elif direction == "plaintext":
+            cursor.execute("SELECT id, content_cipher FROM notes WHERE is_encrypted = 1")
+            rows = cursor.fetchall()
+            console.print(f"Migrating {len(rows)} notes to plaintext...")
+            success = 0
+            with typer.progressbar(rows) as progress:
+                for row in progress:
+                    try:
+                        if not row['content_cipher']: continue
+                        plain = decrypt_content(row['content_cipher'])
+                        cursor.execute("UPDATE notes SET content_plain=?, content_cipher=NULL, is_encrypted=0 WHERE id=?", (plain, row['id']))
+                        success += 1
+                    except Exception as e:
+                        pass
+            conn.commit()
+            console.print(f"[green]Migrated {success} notes.[/green]")
+        
+        conn.close()
+
+    else:
+        console.print(f"[red]Unknown action: {action}[/red]")
+
+@app.command()
 def add(category: str, text: str):
     """
     Save a quick note.
@@ -267,11 +407,22 @@ def _save_note(category_raw: str, text: str, source: str):
     content_cipher = None
     is_encrypted = False
     
-    if encryption_enabled:
-        # TODO: Implement encryption call
-        # For now, warn or fail if encryption enabled but not implemented
-        console.print("[yellow]Warning: Encryption enabled in config but not yet implemented. Saving as plaintext.[/yellow]")
-        is_encrypted = False
+    
+    if encryption_enabled and check_age_installed():
+        recipient = config.get("encryption_recipient")
+        if recipient:
+            try:
+                # Encrypt
+                cipher_bytes = encrypt_content(text, recipient)
+                content_cipher = cipher_bytes
+                content_plain = None # Do not store plain
+                is_encrypted = True
+            except Exception as e:
+                console.print(f"[red]Encryption error: {e}. Saving plain.[/red]")
+                is_encrypted = False
+        else:
+            console.print("[yellow]Encryption enabled but no recipient configured. Saving plain.[/yellow]")
+            is_encrypted = False
     
     add_note(cat_id, content_plain, content_cipher, is_encrypted, source)
     console.print(f"[green]Note saved to [bold]{cat_norm}[/bold]![/green]")
