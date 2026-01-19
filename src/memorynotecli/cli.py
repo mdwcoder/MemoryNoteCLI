@@ -8,7 +8,11 @@ from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
 from rich.markdown import Markdown
+from rich.markdown import Markdown
 import pyperclip
+import platform
+import shutil
+from pathlib import Path
 
 from memorynotecli.normalize import normalize_category
 from memorynotecli.config import load_config, save_config, get_config_key, get_config_dir
@@ -28,6 +32,101 @@ def main():
     MemoryNoteCLI: Quick notes for terminal users.
     """
     init_db()
+
+@app.command()
+def doctor():
+    """
+    Check system health and configuration.
+    """
+    from memorynotecli.config import get_db_path
+    
+    table = Table(title="MemoryNoteCLI Doctor", border_style="bold green")
+    table.add_column("Check", style="cyan")
+    table.add_column("Status", style="white")
+    table.add_column("Details", style="dim")
+    
+    has_issues = False
+    
+    # 1. System
+    py_ver = sys.version.split()[0]
+    table.add_row("Python", f"[green]{py_ver}[/green]", sys.executable)
+    table.add_row("OS", platform.system(), platform.release())
+    
+    # 2. Paths & Permissions
+    config_dir = get_config_dir()
+    db_path = get_db_path()
+    
+    if config_dir.exists():
+        if os.access(config_dir, os.W_OK):
+            table.add_row("Config Dir", "[green]OK[/green]", str(config_dir))
+        else:
+            table.add_row("Config Dir", "[red]No Write Permission[/red]", str(config_dir))
+            has_issues = True
+    else:
+        table.add_row("Config Dir", "[yellow]Missing (Will Create)[/yellow]", str(config_dir))
+
+    if db_path.exists():
+        if os.access(db_path, os.W_OK):
+            table.add_row("Database", "[green]OK[/green]", str(db_path))
+        else:
+            table.add_row("Database", "[red]No Write Permission[/red]", str(db_path))
+            has_issues = True
+    else:
+        table.add_row("Database", "[yellow]Not Initialized[/yellow]", "Created on first run")
+        
+    # 3. Config
+    try:
+        config = load_config()
+        table.add_row("Config File", "[green]Valid[/green]", "config.json loaded")
+        
+        # Max Bytes
+        mb = config.get("max_note_bytes")
+        table.add_row("Max Note Size", str(mb), "Bytes")
+    except Exception as e:
+        table.add_row("Config File", "[red]Corrupt/Error[/red]", str(e))
+        has_issues = True
+        config = {}
+
+    # 4. Editor
+    visual = os.environ.get("VISUAL")
+    editor = os.environ.get("EDITOR")
+    if visual:
+        ed_status = f"[green]VISUAL={visual}[/green]"
+    elif editor:
+        ed_status = f"[green]EDITOR={editor}[/green]"
+    else:
+        if sys.platform == "win32":
+            ed_status = "[yellow]Fallback: notepad[/yellow]"
+        else:
+            ed_status = "[yellow]Fallback: nano[/yellow]"
+            
+    table.add_row("Editor", ed_status, "Used for 'large' notes")
+    
+    # 5. Encryption
+    age_bin = shutil.which("age")
+    age_keygen = shutil.which("age-keygen")
+    
+    if age_bin and age_keygen:
+        table.add_row("Age Binary", "[green]Found[/green]", age_bin)
+    else:
+        table.add_row("Age Binary", "[yellow]Not Found[/yellow]", "Encryption unavailable")
+        
+    enc_enabled = config.get("encryption_enabled", False)
+    table.add_row("Encryption", "[green]Enabled[/green]" if enc_enabled else "Disabled", config.get("encryption_recipient", "No recipient"))
+    
+    ssh_keys = get_ssh_keys()
+    if ssh_keys:
+        table.add_row("SSH Keys", f"[green]{len(ssh_keys)} Found[/green]", ssh_keys[0] if ssh_keys else "")
+    else:
+         table.add_row("SSH Keys", "[dim]None detected[/dim]", "~/.ssh/*.pub")
+
+    console.print(table)
+    
+    if has_issues:
+        console.print("\n[red]Issues detected! Please fix check permissions or paths.[/red]")
+        raise typer.Exit(1)
+    else:
+        console.print("\n[green]System ready.[/green]")
 
 def format_date(iso_date: str) -> str:
     try:
