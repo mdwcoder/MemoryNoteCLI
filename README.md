@@ -50,6 +50,9 @@ mmcli last 5
 
 # Search
 mmcli search "spaceship"
+
+# Diagnostics
+mmcli doctor
 ```
 
 ### Configuration & Themes
@@ -92,10 +95,29 @@ mmcli encryption migrate --to plaintext
 mmcli encryption disable
 ```
 
-## Data Location
-
 - **Database**: `~/.memorynote/memorynote.db` (SQLite)
 - **Config**: `~/.memorynote/config.json`
+
+## Troubleshooting
+
+### `mmcli: command not found`
+Ensure `~/.local/bin` is in your PATH. Add `export PATH=$PATH:~/.local/bin` to your shell config.
+
+### Clipboard errors
+Install `xclip` or `wl-clipboard` (Linux). Windows/macOS work out of the box.
+
+### Encryption issues
+Run `mmcli doctor` to check if `age` is installed and detected.
+Install age:
+- Linux: `sudo apt install age` or `brew install age`
+- macOS: `brew install age`
+- Windows: `winget install FiloSottile.age`
+
+### Diagnostics
+Run the built-in doctor command to check system health:
+```bash
+mmcli doctor
+```
 
 ## License
 

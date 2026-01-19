@@ -67,3 +67,10 @@
 - **Context:** `age` can use default keys or specific keys. If a user moves keys or uses SSH keys, exact path matching might fail.
 - **Decision Final:** `decrypt_content` now attempts: 1. Explicit identity, 2. Internal key, 3. Default SSH key, 4. `age` defaults, 5. Common SSH keys.
 - **Consequences:** More robust decryption when keys are present but location varies slightly. Slightly slower failure case (tries multiple times).
+
+## 9. Diagnostics Command
+- **Date:** 2026-01-19
+- **Decision:** Implement `mmcli doctor` command.
+- **Context:** User reports needing a way to verify installation state (PATH, DB permissions, dependencies).
+- **Decision Final:** Added `doctor` command that outputs a Rich table with system health checks.
+- **Consequences:** Easier troubleshooting for end users and maintainers.
