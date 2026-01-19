@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "memorynotecli"
+version = "0.1.0"
+description = "A cross-platform CLI for quick notes."
+readme = "README.md"
+authors = [{name = "Antigravity", email = "bot@example.com"}]
+license = {text = "MIT"}
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+requires-python = ">=3.9"
+dependencies = [
+    "typer>=0.9.0",
+    "rich>=13.0.0",
+    "pyperclip>=1.8.2",
+    # age/cifrado logic will be subprocess based or optional libs, but user spec says use age binary.
+]
+
+[project.scripts]
+mmcli = "memorynotecli.cli:app"
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "black",
+    "isort",
+    "mypy"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.black]
+line-length = 88
+target-version = ['py39']
+
+[tool.isort]
+profile = "black"
