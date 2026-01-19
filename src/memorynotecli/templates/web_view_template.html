@@ -71,26 +71,48 @@
         });
 
         function renderNotes(notes) {
-            notesContainer.innerHTML = '';
+            const container = document.getElementById('notesContainer');
+            container.innerHTML = '';
+            
             if (notes.length === 0) {
-                notesContainer.innerHTML = '<div class="empty">No notes found.</div>';
+                container.innerHTML = '<div class="empty">No notes found.</div>';
                 return;
             }
-            notes.forEach(note => {
+
+            // Sort: Pinned first, then ID desc
+            const sortedNotes = notes.sort((a, b) => {
+                if (a.pinned !== b.pinned) return b.pinned - a.pinned;
+                return new Date(b.created_at) - new Date(a.created_at);
+            });
+
+            sortedNotes.forEach(note => {
                 const el = document.createElement('div');
                 el.className = 'note-card';
+                if (note.pinned) {
+                    el.style.borderLeft = "4px solid #f6e05e"; // Highlight
+                }
                 
                 const dateStr = note.created_at.replace('T', ' ').split('.')[0];
-                const content = note.is_encrypted ? "🔒 [Encrypted Content]" : note.content_plain;
+                const content = note.is_encrypted ? "🔒 [Encrypted Content]" : escapeHtml(note.content_plain || "");
                 
+                const tagsHtml = note.tags.map(t => `<span style="background:#eee; padding:2px 6px; border-radius:10px; font-size:0.75rem; margin-right:5px; cursor:pointer;" onclick="document.getElementById('searchInput').value='tag:'+'${t}'; filter();">#${t}</span>`).join('');
+                const pinIcon = note.pinned ? '<span title="Pinned">📌</span> ' : '';
+
                 el.innerHTML = `
                     <div class="note-header">
-                        <span>#${note.category}</span>
-                        <span>${dateStr}</span>
+                        <div>
+                            ${pinIcon}<span style="font-weight:bold; cursor:pointer;" onclick="document.getElementById('categorySelect').value='${note.category}'; filter();">#${note.name_raw}</span>
+                            <span style="font-size:0.8rem; margin-left:10px; color:#999;">${dateStr}</span>
+                        </div>
+                        <div style="display:flex; align-items:center;">
+                             <button onclick="navigator.clipboard.writeText(decodeURIComponent('${encodeURIComponent(note.content_plain || "")}')); alert('Copied!');" style="border:none; background:none; cursor:pointer; font-size:1.1rem; color:#ccc; margin-right:5px;" title="Copy">📋</button>
+                             <span style="font-size:0.8rem; color:#ccc;">#${note.id}</span>
+                        </div>
                     </div>
-                    <div class="note-content">${escapeHtml(content)}</div>
+                    <div class="note-content">${content}</div>
+                    <div style="margin-top:10px;">${tagsHtml}</div>
                 `;
-                notesContainer.appendChild(el);
+                container.appendChild(el);
             });
         }
 
@@ -111,7 +133,16 @@
             const filtered = NOTES_DATA.filter(n => {
                 const matchesCat = cat === "" || n.category === cat;
                 const content = (n.content_plain || "").toLowerCase();
-                const matchesQ = content.includes(q) || n.category.includes(q);
+                const qLower = q.toLowerCase();
+                
+                let matchesQ = false;
+                if (qLower.startsWith("tag:")) {
+                    const tagQ = qLower.split(":")[1];
+                    matchesQ = n.tags && n.tags.some(t => t.includes(tagQ));
+                } else {
+                    matchesQ = content.includes(qLower) || n.category.includes(qLower) || (n.tags && n.tags.some(t => t.includes(qLower)));
+                }
+                
                 return matchesCat && matchesQ;
             });
             renderNotes(filtered);

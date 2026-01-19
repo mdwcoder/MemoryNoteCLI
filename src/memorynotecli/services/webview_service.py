@@ -13,16 +13,21 @@ def generate_web_view(limit: int = 2000, category: Optional[str] = None):
     # Fetch notes
     rows = get_notes(category=category, limit=limit)
     
+    from memorynotecli.db import get_tags
+    
     # Convert to list of dicts
     notes_data = []
     for row in rows:
+        tags = get_tags(row['id'])
         notes_data.append({
             "id": row['id'],
             "content_plain": row['content_plain'],
             "created_at": row['created_at'],
             "is_encrypted": bool(row['is_encrypted']),
             "category": row['category'],
-            "name_raw": row['name_raw']
+            "name_raw": row['name_raw'],
+            "pinned": bool(row['pinned']),
+            "tags": tags
         })
         
     json_data = json.dumps(notes_data)

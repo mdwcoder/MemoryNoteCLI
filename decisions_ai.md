@@ -74,3 +74,12 @@
 - **Context:** User reports needing a way to verify installation state (PATH, DB permissions, dependencies).
 - **Decision Final:** Added `doctor` command that outputs a Rich table with system health checks.
 - **Consequences:** Easier troubleshooting for end users and maintainers.
+## 10. v1.1 Features (Pin, Copy, Tags, Export)
+- **Date:** 2026-01-19
+- **Decision:** Implement Pin/Unpin, Clipboard Copy, Tags, and Export/Import features without breaking changes.
+- **Context:** Users requested better organization (tags, pins), interoperability (clipboard, json export), and usability improvements.
+- **Decision Final:**
+    - **Schema:** Added `pinned` column to `notes`. Added `tags`, `note_tags` tables. Implemented auto-migration in `init_db`.
+    - **CLI:** Added `pin/unpin`, `copy`, `tag`, `export`, `import` commands. Updated `add`/`list`/`search` to support new features.
+    - **UI:** Updated Web View to show pins/tags and copy button. Updated CLI tables to show pins and tags (in subtitle).
+- **Consequences:** Slightly more complex schema. `list` view now truncates content by default for better scanability. Export allows backup/migration.

@@ -50,9 +50,31 @@ mmcli last 5
 
 # Search
 mmcli search "spaceship"
+mmcli search --tag urgent
 
 # Diagnostics
 mmcli doctor
+```
+
+### Advanced Features (v1.1)
+
+```bash
+# Pinning
+mmcli pin 12
+mmcli unpin 12
+mmcli list --pinned
+
+# Tags
+mmcli add ideas "New Project" --tags "work,urgent"
+mmcli tag add 12 "review"
+mmcli tag remove 12 "urgent"
+
+# Copy to Clipboard
+mmcli copy 12
+
+# Export / Import
+mmcli export -o backup.json
+mmcli import backup.json --merge
 ```
 
 ### Configuration & Themes
