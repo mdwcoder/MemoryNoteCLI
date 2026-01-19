@@ -1,0 +1,243 @@
+import typer
+import sys
+import os
+import tempfile
+import subprocess
+from typing import Optional
+from rich.console import Console
+from rich.table import Table
+from rich.panel import Panel
+from rich.markdown import Markdown
+import pyperclip
+
+from memorynotecli.normalize import normalize_category
+from memorynotecli.config import load_config, save_config, get_config_key, get_config_dir
+from memorynotecli.db import init_db, get_or_create_category, add_note, get_notes, get_note, delete_note, search_notes, clear_category
+
+app = typer.Typer(help="MemoryNoteCLI: Quick notes for terminal users.", add_completion=False)
+console = Console()
+
+def format_date(iso_date: str) -> str:
+    try:
+        dt = iso_date.split("T")[0]
+        tm = iso_date.split("T")[1].split(".")[0]
+        return f"{dt} {tm}"
+    except:
+        return iso_date
+
+@app.command("list")
+def list_notes(category: Optional[str] = typer.Argument(None)):
+    """
+    List notes. If category provided, filter by it.
+    Usage: mmcli list [category]
+    """
+    cat_norm = normalize_category(category) if category else None
+    notes = get_notes(category=cat_norm, limit=50)
+    
+    if not notes:
+        console.print("[yellow]No notes found.[/yellow]")
+        return
+
+    table = Table(title=f"Notes ({category if category else 'All'})")
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Date", style="dim")
+    table.add_column("Category", style="magenta")
+    table.add_column("Preview", style="white")
+
+    for n in notes:
+        preview = n['content_plain'].replace("\n", " ")[:60] + "..." if n['content_plain'] else "[Encrypted]"
+        table.add_row(str(n['id']), format_date(n['created_at']), n['name_raw'], preview)
+        
+    console.print(table)
+
+@app.command()
+def last(limit: int = 10):
+    """
+    Show last N notes globally.
+    Usage: mmcli last [limit]
+    """
+    notes = get_notes(limit=limit)
+    if not notes:
+        console.print("[yellow]No notes found.[/yellow]")
+        return
+
+    table = Table(title=f"Last {limit} Notes")
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Date", style="dim")
+    table.add_column("Category", style="magenta")
+    table.add_column("Preview", style="white")
+
+    for n in notes:
+        preview = n['content_plain'].replace("\n", " ")[:60] + "..." if n['content_plain'] else "[Encrypted]"
+        table.add_row(str(n['id']), format_date(n['created_at']), n['name_raw'], preview)
+
+    console.print(table)
+
+@app.command()
+def show(note_id: int):
+    """
+    Show full content of a note.
+    Usage: mmcli show <id>
+    """
+    note = get_note(note_id)
+    if not note:
+        console.print(f"[red]Note {note_id} not found.[/red]")
+        raise typer.Exit(1)
+        
+    content = note['content_plain'] if not note['is_encrypted'] else "[Encrypted Content]"
+    
+    panel = Panel(
+        content,
+        title=f"{note['name_raw']} | {format_date(note['created_at'])} | ID: {note['id']}",
+        expand=False
+    )
+    console.print(panel)
+
+@app.command()
+def search(query: str, category: Optional[str] = typer.Option(None, "--category", "-c")):
+    """
+    Search notes by text content.
+    Usage: mmcli search "<query>" [-c category]
+    """
+    cat_norm = normalize_category(category) if category else None
+    results = search_notes(query, category=cat_norm)
+    
+    if not results:
+        console.print("[yellow]No matches found.[/yellow]")
+        return
+
+    table = Table(title=f"Search Results: '{query}'")
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Category", style="magenta")
+    table.add_column("Match", style="white")
+
+    for n in results:
+        # Highlight match? Rich can do this but simple preview is fine for now
+        content = n['content_plain'] or ""
+        # Find position of query
+        idx = content.lower().find(query.lower())
+        start = max(0, idx - 20)
+        end = min(len(content), idx + len(query) + 40)
+        preview = ("..." if start > 0 else "") + content[start:end].replace("\n", " ") + ("..." if end < len(content) else "")
+        
+        table.add_row(str(n['id']), n['name_raw'], preview)
+        
+    console.print(table)
+
+@app.command()
+def delete(note_id: int):
+    """
+    Delete a note by ID.
+    Usage: mmcli delete <id>
+    """
+    if delete_note(note_id):
+        console.print(f"[green]Note {note_id} deleted.[/green]")
+    else:
+        console.print(f"[red]Note {note_id} not found.[/red]")
+
+@app.command()
+def clear(category: str):
+    """
+    Delete ALL notes in a category.
+    Usage: mmcli clear <category>
+    """
+    cat_norm = normalize_category(category)
+    if not typer.confirm(f"Are you sure you want to delete ALL notes in category '{category}'?"):
+        console.print("[yellow]Aborted.[/yellow]")
+        raise typer.Exit()
+        
+    count = clear_category(cat_norm)
+    console.print(f"[green]Deleted {count} notes from {category}.[/green]")
+
+@app.command()
+def add(category: str, text: str):
+    """
+    Save a quick note.
+    Usage: mmcli <category> "<text>"
+    """
+    _save_note(category, text, source="manual")
+
+@app.command()
+def clipboard(category: str):
+    """
+    Save content from clipboard.
+    Usage: mmcli clipboard <category>
+    """
+    try:
+        text = pyperclip.paste()
+    except pyperclip.PyperclipException:
+        console.print("[red]Error: Could not read clipboard. Ensure you have xclip or wl-clipboard installed on Linux.[/red]")
+        raise typer.Exit(code=1)
+        
+    if not text.strip():
+        console.print("[yellow]Clipboard is empty![/yellow]")
+        raise typer.Exit()
+        
+    _save_note(category, text, source="clipboard")
+
+@app.command()
+def large(category: str):
+    """
+    Open system editor to write a large note.
+    """
+    # Create a temp file
+    with tempfile.NamedTemporaryFile(suffix=".md", delete=False, mode="w+") as tf:
+        tf_path = tf.name
+    
+    # Check editor
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
+    if not editor:
+        if sys.platform == "win32":
+            editor = "notepad"
+        else:
+            editor = "nano"
+            
+    # Open editor
+    try:
+        subprocess.call([editor, tf_path])
+    except Exception as e:
+        console.print(f"[red]Error opening editor {editor}: {e}[/red]")
+        os.unlink(tf_path)
+        raise typer.Exit(1)
+        
+    # Read content
+    with open(tf_path, "r", encoding="utf-8") as f:
+        content = f.read()
+        
+    os.unlink(tf_path)
+    
+    if not content.strip():
+        console.print("[yellow]Note was empty, not saved.[/yellow]")
+        return
+        
+    _save_note(category, content, source="large")
+
+def _save_note(category_raw: str, text: str, source: str):
+    config = load_config()
+    max_bytes = config.get("max_note_bytes", 16384)
+    
+    if len(text.encode("utf-8")) > max_bytes:
+        console.print(f"[red]Error: Note exceeds maximum size of {max_bytes} bytes.[/red]")
+        raise typer.Exit(1)
+        
+    init_db() # Ensure tables exist
+    
+    cat_norm = normalize_category(category_raw)
+    cat_id = get_or_create_category(cat_norm, category_raw)
+    
+    encryption_enabled = config.get("encryption_enabled", False)
+    content_plain = text
+    content_cipher = None
+    is_encrypted = False
+    
+    if encryption_enabled:
+        # TODO: Implement encryption call
+        # For now, warn or fail if encryption enabled but not implemented
+        console.print("[yellow]Warning: Encryption enabled in config but not yet implemented. Saving as plaintext.[/yellow]")
+        is_encrypted = False
+    
+    add_note(cat_id, content_plain, content_cipher, is_encrypted, source)
+    console.print(f"[green]Note saved to [bold]{cat_norm}[/bold]![/green]")
+
+if __name__ == "__main__":
+    app()

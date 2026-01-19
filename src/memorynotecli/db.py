@@ -81,3 +81,92 @@ def add_note(category_id: int, content_plain: Optional[str], content_cipher: Opt
     note_id = cursor.lastrowid
     conn.close()
     return note_id
+
+def get_notes(category: Optional[str] = None, limit: int = 50, offset: int = 0) -> List[sqlite3.Row]:
+    conn = get_connection()
+    cursor = conn.cursor()
+    
+    query = """
+        SELECT n.id, n.content_plain, n.created_at, n.is_encrypted, c.name_norm as category, c.name_raw
+        FROM notes n
+        JOIN categories c ON n.category_id = c.id
+    """
+    params = []
+    
+    if category:
+        query += " WHERE c.name_norm = ?"
+        params.append(category)
+        
+    query += " ORDER BY n.created_at DESC LIMIT ? OFFSET ?"
+    params.append(limit)
+    params.append(offset)
+    
+    cursor.execute(query, params)
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+def get_note(note_id: int) -> Optional[sqlite3.Row]:
+    conn = get_connection()
+    cursor = conn.cursor()
+    
+    query = """
+        SELECT n.*, c.name_norm as category, c.name_raw
+        FROM notes n
+        JOIN categories c ON n.category_id = c.id
+        WHERE n.id = ?
+    """
+    cursor.execute(query, (note_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return row
+
+def search_notes(query_str: str, category: Optional[str] = None) -> List[sqlite3.Row]:
+    conn = get_connection()
+    cursor = conn.cursor()
+    
+    # Simple LIKE search for now. FTS (Full Text Search) could be used later if needed.
+    sql = """
+        SELECT n.id, n.content_plain, n.created_at, n.is_encrypted, c.name_norm as category, c.name_raw
+        FROM notes n
+        JOIN categories c ON n.category_id = c.id
+        WHERE n.content_plain LIKE ?
+    """
+    params = [f"%{query_str}%"]
+    
+    if category:
+        sql += " AND c.name_norm = ?"
+        params.append(category)
+        
+    sql += " ORDER BY n.created_at DESC LIMIT 50"
+    
+    cursor.execute(sql, params)
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+def delete_note(note_id: int) -> bool:
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+    affected = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return affected > 0
+
+def clear_category(category: str) -> int:
+    conn = get_connection()
+    # first get cat id
+    cursor = conn.cursor()
+    cursor.execute("SELECT id FROM categories WHERE name_norm = ?", (category,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return 0
+        
+    cat_id = row['id']
+    cursor.execute("DELETE FROM notes WHERE category_id = ?", (cat_id,))
+    affected = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return affected
