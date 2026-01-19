@@ -14,10 +14,18 @@ from memorynotecli.normalize import normalize_category
 from memorynotecli.config import load_config, save_config, get_config_key, get_config_dir
 from memorynotecli.db import init_db, get_or_create_category, add_note, get_notes, get_note, delete_note, search_notes, clear_category
 from memorynotecli.ui.render import get_console
-from memorynotecli.config import update_config_key
+from memorynotecli.config import update_config_key, load_config
+from memorynotecli.services.webview_service import open_web_view
 
 app = typer.Typer(help="MemoryNoteCLI: Quick notes for terminal users.", add_completion=False)
 console = get_console()
+
+@app.callback()
+def main():
+    """
+    MemoryNoteCLI: Quick notes for terminal users.
+    """
+    init_db()
 
 def format_date(iso_date: str) -> str:
     try:
@@ -165,6 +173,18 @@ def theme(name: str):
         
     update_config_key("theme", name)
     console.print(f"[green]Theme set to [bold]{name}[/bold]. Restart CLI to see changes fully.[/green]")
+
+@app.command("web-view")
+def web_view(limit: int = typer.Option(2000, "--limit", "-n"), category: Optional[str] = typer.Option(None, "--category", "-c")):
+    """
+    Open notes in a browser web view.
+    Usage: mmcli web-view [--limit 2000] [--category name]
+    """
+    try:
+        path = open_web_view(limit=limit, category=category)
+        console.print(f"[green]Web view generated and opened: {path}[/green]")
+    except Exception as e:
+        console.print(f"[red]Error generating web view: {e}[/red]")
 
 @app.command()
 def add(category: str, text: str):

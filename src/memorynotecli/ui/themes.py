@@ -32,7 +32,7 @@ THEMES = {
         "info": "cyan",
         "warning": "bold yellow",
         "error": "bold red",
-        "success": "bold neon_green", # neon_green might not exist, use green
+        "success": "bold bright_green", # neon_green might not exist, use green
         "table.header": "bold magenta",
         "table.border": "cyan",
         "panel.border": "magenta",
