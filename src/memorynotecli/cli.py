@@ -31,6 +31,15 @@ from memorynotecli.db import get_connection
 app = typer.Typer(help="MemoryNoteCLI: Quick notes for terminal users.", add_completion=False)
 console = get_console()
 
+
+def _clipboard_help() -> str:
+    if sys.platform == "win32":
+        return "Ensure Windows clipboard access is available."
+    if sys.platform == "darwin":
+        return "Ensure pbcopy/pbpaste are available."
+    return "Ensure xclip or wl-clipboard is installed."
+
+
 @app.callback()
 def main():
     """
@@ -572,7 +581,7 @@ def copy(note_id: int):
         pyperclip.copy(content)
         console.print(f"[green]Note {note_id} copied to clipboard![/green]")
     except pyperclip.PyperclipException:
-         console.print("[red]Error: Could not write to clipboard. Ensure xclip or wl-clipboard is installed.[/red]")
+         console.print(f"[red]Error: Could not write to clipboard. {_clipboard_help()}[/red]")
 
 @app.command()
 def clipboard(category: str, tags: Optional[str] = typer.Option(None, "--tags", help="Comma separated tags")):
@@ -583,7 +592,7 @@ def clipboard(category: str, tags: Optional[str] = typer.Option(None, "--tags", 
     try:
         text = pyperclip.paste()
     except pyperclip.PyperclipException:
-        console.print("[red]Error: Could not read clipboard. Ensure you have xclip or wl-clipboard installed on Linux.[/red]")
+        console.print(f"[red]Error: Could not read clipboard. {_clipboard_help()}[/red]")
         raise typer.Exit(code=1)
         
     if not text.strip():

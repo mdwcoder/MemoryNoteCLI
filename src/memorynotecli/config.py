@@ -17,9 +17,25 @@ DEFAULT_CONFIG = {
 
 def get_config_dir() -> Path:
     """Returns the path to the configuration directory."""
-    home = Path.home()
-    config_dir = home / CONFIG_DIR_NAME
-    return config_dir
+    override = os.environ.get("MEMORYNOTE_HOME")
+    if override:
+        return Path(override).expanduser()
+
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA")
+        return Path(base) / APP_NAME if base else Path.home() / "AppData" / "Roaming" / APP_NAME
+
+    if sys_platform() == "Darwin":
+        return Path.home() / "Library" / "Application Support" / APP_NAME
+
+    xdg_config = os.environ.get("XDG_CONFIG_HOME")
+    return Path(xdg_config) / APP_NAME if xdg_config else Path.home() / CONFIG_DIR_NAME
+
+
+def sys_platform() -> str:
+    import platform
+
+    return platform.system()
 
 def get_config_path() -> Path:
     return get_config_dir() / "config.json"
